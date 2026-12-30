@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import InstructionRow from './components/InstructionRow.vue'
 import InfoTip from './components/InfoTip.vue'
 import { importIc10 } from './lib/importer.js'
+import { deleteScript, listScripts, saveScript } from './lib/scripts.js'
 import { t, locale, LOCALES } from './lib/i18n.js'
 import {
   createInstruction, encode, generate, validate,
@@ -71,6 +72,47 @@ async function copy() {
   await navigator.clipboard.writeText(code.value)
   copied.value = true
   setTimeout(() => (copied.value = false), 1500)
+}
+
+// --- saved scripts ---
+const loadOpen = ref(false)
+const scripts = ref([])
+const scriptName = ref('')
+
+function save() {
+  const name = prompt(t('scripts.name'), scriptName.value)?.trim()
+  if (!name) return
+  if (listScripts().some((s) => s.name === name) && !confirm(t('confirm.overwrite', { name }))) return
+  try {
+    saveScript(name, config)
+    scriptName.value = name
+  } catch {
+    alert(t('scripts.storageError'))
+  }
+}
+
+function openLoad() {
+  scripts.value = listScripts()
+  loadOpen.value = true
+}
+
+function loadScript({ name, config: saved }) {
+  const current = JSON.stringify(config)
+  const unsaved = config.instructions.length && !scripts.value.some((s) => JSON.stringify(s.config) === current)
+  if (unsaved && !confirm(t('confirm.load', { name }))) return
+  Object.assign(config, defaultConfig(), saved)
+  scriptName.value = name
+  loadOpen.value = false
+}
+
+function removeScript(name) {
+  if (!confirm(t('confirm.delete', { name }))) return
+  try {
+    deleteScript(name)
+  } catch {
+    alert(t('scripts.storageError'))
+  }
+  scripts.value = listScripts()
 }
 
 // --- IC10 import ---
@@ -154,6 +196,8 @@ function applyImport() {
         <button :title="t('help.op.FilterQuantityCompare')" @click="add('FilterQuantityCompare')">{{ t('add.quantity') }}</button>
         <button :title="t('help.op.LimitNextExecutionByCount')" @click="add('LimitNextExecutionByCount')">{{ t('add.limit') }}</button>
         <span class="spacer" />
+        <button :disabled="!config.instructions.length" @click="save">{{ t('btn.save') }}</button>
+        <button @click="openLoad">{{ t('btn.load') }}</button>
         <button :title="t('import.hint')" @click="openImport">{{ t('btn.import') }}</button>
         <button class="danger" @click="clearAll">{{ t('btn.clearAll') }}</button>
       </div>
@@ -193,6 +237,25 @@ function applyImport() {
       <pre><code>{{ code }}</code></pre>
     </section>
   </main>
+
+  <div v-if="loadOpen" class="overlay" @click.self="loadOpen = false">
+    <div class="panel dialog">
+      <h2>{{ t('scripts.title') }}</h2>
+      <ul v-if="scripts.length" class="scripts">
+        <li v-for="s in scripts" :key="s.name">
+          <button class="script" @click="loadScript(s)">
+            <strong>{{ s.name }}</strong>
+            <span class="muted">{{ t('scripts.count', { n: s.config.instructions.length }) }} · {{ new Date(s.savedAt).toLocaleString(locale) }}</span>
+          </button>
+          <button class="danger" @click="removeScript(s.name)">{{ t('btn.delete') }}</button>
+        </li>
+      </ul>
+      <p v-else class="muted">{{ t('scripts.empty') }}</p>
+      <div class="dialog-actions">
+        <button @click="loadOpen = false">{{ t('btn.close') }}</button>
+      </div>
+    </div>
+  </div>
 
   <div v-if="importOpen" class="overlay" @click.self="importOpen = false">
     <div class="panel dialog">
@@ -278,6 +341,10 @@ pre {
   border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; resize: vertical;
 }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.scripts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.4rem; max-height: 60vh; overflow: auto; }
+.scripts li { display: flex; gap: 0.4rem; }
+.script { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; text-align: left; }
+.script strong { min-width: 0; overflow-wrap: anywhere; }
 .list-move { transition: transform 0.2s; }
 @media (max-width: 1100px) {
   main { grid-template-columns: 1fr; }

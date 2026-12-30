@@ -18,6 +18,7 @@ Instead of shifting bits by hand, you pick the filter instructions in a list and
 - Checks for the IC10 limits (128 lines, 90 characters per line) and the sorter memory (32 instructions)
 - UI in German and English
 - Configuration is saved in the browser
+- Save scripts by name in the browser and load them again from a list
 
 ## Example output
 
